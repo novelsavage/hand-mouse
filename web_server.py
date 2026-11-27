@@ -25,13 +25,17 @@ def image_files(folder):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    timeout = 5
+
     def __init__(self,*args,images=(),**kwargs):
         self.images=images
+        self._cache_control='no-cache'
         super().__init__(*args,directory=str(ROOT/'web'),**kwargs)
 
     def end_headers(self):
         self.send_header('X-Content-Type-Options','nosniff')
-        self.send_header('Cache-Control','no-cache')
+        self.send_header('Cache-Control',self._cache_control)
         self.send_header('Permissions-Policy','camera=(self), microphone=()')
         super().end_headers()
 
@@ -42,6 +46,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.respond(head=True)
 
     def respond(self,head=False):
+        self._cache_control='no-cache'
         route=urlsplit(self.path).path
         if route=='/api/images':
             payload=json.dumps({'images':[{'title':p.stem,'url':f'/photos/{i}'} for i,p in enumerate(self.images)]},ensure_ascii=False).encode()
@@ -56,11 +61,13 @@ class Handler(SimpleHTTPRequestHandler):
                 i=int(route.removeprefix('/photos/'))
                 if i<0:raise ValueError()
                 path=self.images[i]
+                self._cache_control='private, max-age=3600'
             except (ValueError,IndexError):
                 self.send_error(404)
                 return
         elif route=='/model.task':
             path=ROOT/'models/hand_landmarker.task'
+            self._cache_control='public, max-age=86400'
         elif route.startswith('/vendor/'):
             relative=route.removeprefix('/vendor/')
             # Serve just the installed MediaPipe runtime assets, not the whole repository.
@@ -68,6 +75,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_error(404)
                 return
             path=ROOT/'node_modules/@mediapipe/tasks-vision'/relative
+            self._cache_control='public, max-age=86400'
         else:
             allowed={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/gesture.js':'gesture.js',
                      '/style.css':'style.css','/tracking-worker.js':'tracking-worker.js'}

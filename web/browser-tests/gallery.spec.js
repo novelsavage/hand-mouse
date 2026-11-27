@@ -25,12 +25,18 @@ test('landmark replay grabs and releases one page; losing a hand cancels',async(
   await replay(hand(.68,true),2);await replay(hand(.68),2.2);await replay(hand(.68),2.4);await expect(page.locator('#count')).toHaveText('002 / 003');
   await replay(hand(.8),3);await replay(hand(.8,true),3.1);await replay(hand(.8,true),3.2);await replay(hand(.4,true),3.3);await replay(null,3.4);await replay(null,3.8);await expect(page.locator('#count')).toHaveText('002 / 003');
 });
-test('real MediaPipe worker initializes and processes camera frames; stop releases it',async({page})=>{
+test('real MediaPipe worker initializes and processes camera frames; stop releases it and restart works',async({page})=>{
   await setup(page);await page.locator('#camera').click();
   await expect.poll(()=>page.evaluate(()=>window.galleryState.frameCount),{timeout:45000}).toBeGreaterThan(5);
-  await expect(page.locator('#camera-state')).toHaveText('認識中');await page.locator('#camera').click();
+  await expect(page.locator('#camera-state')).toHaveText('認識中');
+  const firstCount=await page.evaluate(()=>window.galleryState.frameCount);
+  await page.locator('#camera').click();
   expect(await page.evaluate(()=>document.getElementById('video').srcObject)).toBeNull();
   await expect(page.locator('#camera-state')).toHaveText('カメラ停止中');
+  await page.locator('#camera').click();
+  await expect.poll(()=>page.evaluate(()=>window.galleryState.frameCount),{timeout:15000}).toBeGreaterThan(firstCount+3);
+  await page.locator('#camera').click();
+  expect(await page.evaluate(()=>document.getElementById('video').srcObject)).toBeNull();
 });
 test('compact layout and sensitivity controls remain usable',async({page})=>{
   await setup(page);await page.setViewportSize({width:600,height:850});await page.locator('summary').click();

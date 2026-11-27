@@ -23,8 +23,10 @@ def test_server_serves_only_selected_images_and_web_assets(tmp_path):
     base=f'http://127.0.0.1:{server.server_port}'
     try:
         with urlopen(base+'/api/images') as response:
+            assert response.headers['Cache-Control']=='no-cache'
             assert json.load(response)=={'images':[{'title':'sample','url':'/photos/0'}]}
         with urlopen(base+'/photos/0') as response:
+            assert response.headers['Cache-Control']=='private, max-age=3600'
             assert response.read()==b'image-content'
         for path in ('/.git/config','/../README.md','/photos/-1','/photos/../secret','/vendor/package.json'):
             with pytest.raises(HTTPError) as error:

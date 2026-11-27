@@ -22,7 +22,7 @@ let worker = null, workerReady = false, workerReadyPromise = null, workerDelegat
 // Cached layout and DOM state to avoid forced synchronous layouts and redundant DOM mutations.
 let stageWidth = stage.clientWidth || 1, stageHeight = stage.clientHeight || 1;
 let lastMessage = '', lastMessageError = false, lastHint = '', lastUnderUrl = '';
-let lastCursorVisible = false, lastCursorIcon = '✋', handDrawn = null;
+let lastCursorVisible = false, lastCursorIcon = '✋', handDrawn = null, lastHand = null;
 const preloadCache = new Map();
 const MAX_PRELOAD = 8;
 
@@ -83,8 +83,10 @@ function preloadAround(current) {
   }
 }
 
-function drawHand(hand, gripped = false) {
-  if (!hand) {
+function drawHand(hand, gripped = false, predicted = false) {
+  const activeHand = hand || (predicted ? lastHand : null);
+  if (!activeHand) {
+    lastHand = null;
     if (handDrawn === false) return;
     handDrawn = false;
     ctx.clearRect(0, 0, 160, 100);
@@ -94,25 +96,29 @@ function drawHand(hand, gripped = false) {
     ctx.fillText('ここに手の骨格を表示', 80, 55);
     return;
   }
+  if (hand) lastHand = hand;
   handDrawn = true;
   ctx.clearRect(0, 0, 160, 100);
+  ctx.save();
+  if (!hand && predicted) ctx.globalAlpha = 0.45;
   ctx.strokeStyle = gripped ? '#bc8351' : '#286957';
   ctx.lineWidth = 2;
   ctx.beginPath();
   for (const [a, b] of connections) {
-    ctx.moveTo(hand[a].x * 160, hand[a].y * 100);
-    ctx.lineTo(hand[b].x * 160, hand[b].y * 100);
+    ctx.moveTo(activeHand[a].x * 160, activeHand[a].y * 100);
+    ctx.lineTo(activeHand[b].x * 160, activeHand[b].y * 100);
   }
   ctx.stroke();
 
   ctx.fillStyle = '#286957';
   ctx.beginPath();
-  for (const p of hand) {
+  for (const p of activeHand) {
     const px = p.x * 160, py = p.y * 100;
     ctx.moveTo(px + 2.1, py);
     ctx.arc(px, py, 2.1, 0, Math.PI * 2);
   }
   ctx.fill();
+  ctx.restore();
 }
 
 function resetPage() {
@@ -246,7 +252,7 @@ function updateHandCursor(point, grabbed) {
 
 function processLandmarks(hand, now) {
   const result = gesture.update(hand, now);
-  drawHand(hand, result.grabbed);
+  drawHand(hand, result.grabbed, !!result.point?.predicted);
   if (!pointer) {
     if (result.page) turn(result.page);
     else if (result.released || result.cancel) resetPage();
@@ -280,7 +286,7 @@ function destroyWorker() {
 function ensureWorkerReady() {
   if (worker && workerReady) return Promise.resolve(workerDelegate);
   if (worker && workerReadyPromise) return workerReadyPromise;
-  const tracker = new Worker('/tracking-worker.js');
+  const tracker = new Worker(new URL('./tracking-worker.js', import.meta.url));
   worker = tracker;
   workerReady = false;
   workerReadyPromise = new Promise((resolve, reject) => {
@@ -494,10 +500,32 @@ cameraBtn.onclick = () => running ? stopCamera() : startCamera();
 prevBtn.onclick = () => { gesture.reset(); turn(-1, {interrupt: true}); };
 nextBtn.onclick = () => { gesture.reset(); turn(1, {interrupt: true}); };
 modeEl.onchange = sensitivityEl.onchange = configureGesture;
+function sampleArtworks() {
+  const themes = [
+    ['春の風', '#f6efe4', '#285e50', '#d98a5f', '<circle cx="460" cy="300" r="170" fill="#d98a5f" opacity=".82"/><circle cx="710" cy="400" r="130" fill="#285e50" opacity=".78"/>'],
+    ['静かな海', '#e8f0f2', '#1f5368', '#7ba9b8', '<path d="M0 440 Q300 350 600 430 T1200 410 L1200 750 L0 750 Z" fill="#1f5368" opacity=".82"/><circle cx="880" cy="210" r="76" fill="#e5b869"/>'],
+    ['夕暮れの丘', '#f5e8de', '#8a4332', '#d48d59', '<path d="M0 520 Q360 360 720 490 T1200 470 L1200 750 L0 750 Z" fill="#8a4332" opacity=".85"/><circle cx="340" cy="250" r="95" fill="#d48d59"/>'],
+    ['森の光', '#edf1e8', '#2f5d44', '#98b475', '<rect x="190" y="140" width="220" height="460" rx="110" fill="#2f5d44" opacity=".82"/><rect x="490" y="210" width="220" height="390" rx="110" fill="#98b475" opacity=".88"/><rect x="790" y="160" width="220" height="440" rx="110" fill="#527e63" opacity=".75"/>'],
+    ['星と紙', '#ebe8f2', '#3a3c6c', '#c8a567', '<polygon points="600,130 740,560 360,300 840,300 460,560" fill="#c8a567" opacity=".85"/><circle cx="600" cy="375" r="210" fill="none" stroke="#3a3c6c" stroke-width="14"/>'],
+  ];
+  return themes.map(([title, bg, fg, accent, shapes], i) => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750"><rect width="1200" height="750" fill="${bg}"/>${shapes}<text x="84" y="676" fill="${fg}" font-family="sans-serif" font-size="38" font-weight="600">0${i + 1} · ${title}</text><rect x="84" y="694" width="120" height="6" rx="3" fill="${accent}"/></svg>`;
+    return {title: `サンプル ${i + 1}：${title}`, url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`};
+  });
+}
+
 $('select-folder').onclick = $('empty-select').onclick = () => {
   if (running || starting) stopCamera();
   filesEl.click();
 };
+const sampleSelectBtn = $('sample-select');
+if (sampleSelectBtn) {
+  sampleSelectBtn.onclick = () => {
+    userSelectedImages = true;
+    setImages(sampleArtworks());
+    message('サンプル作品を5枚読み込みました。「カメラを使う」で操作を試せます。');
+  };
+}
 filesEl.onchange = event => {
   const chosen = [...event.target.files]
     .filter(f => /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name))
@@ -559,21 +587,6 @@ window.addEventListener('pagehide', () => {
 });
 art.onerror = () => message('この画像を表示できませんでした。矢印ボタンで次の作品へ進めます。', true);
 
-drawHand(null);
-render();
-try {
-  const response = await fetch('/api/images');
-  if (!response.ok) throw Error('画像一覧を取得できません');
-  const data = await response.json();
-  if (!userSelectedImages) setImages(data.images || []);
-} catch {
-  if (!userSelectedImages) message('画像フォルダーを選んで、展示を始めてください。');
-}
-
-// Pre-warm MediaPipe WASM and local model in the background (without touching the camera).
-const schedulePrewarm = window.requestIdleCallback || (fn => setTimeout(fn, 250));
-schedulePrewarm(() => { ensureWorkerReady().catch(() => {}); });
-
 // Read-only diagnostics and a development-only landmark replay for integration tests.
 Object.defineProperty(window, 'galleryState', {
   get: () => ({
@@ -590,3 +603,23 @@ Object.defineProperty(window, 'galleryState', {
 if (new URLSearchParams(location.search).has('test')) {
   window.galleryReplay = (hand, now) => processLandmarks(hand, now);
 }
+
+drawHand(null);
+render();
+const isLocalServer = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+if (isLocalServer) {
+  try {
+    const response = await fetch('./api/images');
+    if (!response.ok) throw Error('画像一覧を取得できません');
+    const data = await response.json();
+    if (!userSelectedImages) setImages(data.images || []);
+  } catch {
+    if (!userSelectedImages) message('画像フォルダーを選んで、展示を始めてください。');
+  }
+} else if (!userSelectedImages) {
+  message('画像フォルダーを選ぶか、「サンプル作品で試す」から始められます。');
+}
+
+// Pre-warm MediaPipe WASM and local model in the background (without touching the camera).
+const schedulePrewarm = window.requestIdleCallback || (fn => setTimeout(fn, 250));
+schedulePrewarm(() => { ensureWorkerReady().catch(() => {}); });

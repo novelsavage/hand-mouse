@@ -5,6 +5,7 @@ models/*.task
 *.log
 
 node_modules/
+dist/
 web/tracking-worker.js
 playwright-report/
 test-results/

@@ -44,3 +44,25 @@ test('easy swipe works outside the center without a dwell',()=>{
   assert.equal(g.update(hand(.75),.2).page,1);
   assert.equal(g.update(hand(.9),.4).page,0);
 });
+test('easy swipe survives brief motion-blur dropout when waving fast',()=>{
+  const g=new EasySwipe();
+  g.update(hand(.80),0);
+  g.update(hand(.76),.033);
+  const mid=g.update(null,.066);
+  assert.equal(mid.page,0);
+  assert.equal(mid.point?.predicted,true);
+  assert.equal(g.update(null,.10).page,0);
+  const done=g.update(hand(.68),.133);
+  assert.equal(done.page,1);
+});
+test('grab smooths jitter and predicts through brief motion-blur dropout',()=>{
+  const g=new GrabGesture();grab(g,.7,0);
+  g.update(hand(.66,true),.233);
+  const moved=g.update(hand(.62,true),.266);
+  const lost=g.update(null,.30);
+  assert.equal(lost.grabbed,true);
+  assert.equal(lost.point?.predicted,true);
+  assert.ok(lost.drag < moved.drag, 'predicted drag should continue smoothly in movement direction');
+  g.update(hand(.58,true),.333);
+  assert.equal(release(g,.58,.366).page,1);
+});

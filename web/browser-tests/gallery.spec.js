@@ -44,3 +44,10 @@ test('compact layout and sensitivity controls remain usable',async({page})=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await expect(page.locator('#select-folder')).toBeVisible();
 });
+test('sample artworks button loads demo slides for static hosting',async({page})=>{
+  await page.goto('/?test');
+  await page.locator('#sample-select').click();
+  await expect(page.locator('#count')).toHaveText('001 / 005');
+  await page.locator('#next').click();
+  await expect(page.locator('#count')).toHaveText('002 / 005');
+});

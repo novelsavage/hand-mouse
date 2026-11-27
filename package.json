@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test web/tests/*.test.js",
     "test:browser": "playwright test",
-    "build": "esbuild web/tracking-worker-source.js --bundle --format=iife --outfile=web/tracking-worker.js --minify"
+    "build": "esbuild web/tracking-worker-source.js --bundle --format=iife --outfile=web/tracking-worker.js --minify",
+    "build:pages": "npm run build && node scripts/build-pages.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "0.10.22-rc.20250304"

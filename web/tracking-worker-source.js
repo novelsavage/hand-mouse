@@ -22,14 +22,17 @@ function hasHardwareWebGL() {
   }
 }
 
+const WASM_BASE = new URL('./vendor/wasm', self.location.href).href;
+const MODEL_PATH = new URL('./model.task', self.location.href).href;
+
 async function createDetector(files, targetDelegate) {
   const instance = await HandLandmarker.createFromOptions(files, {
-    baseOptions: {modelAssetPath: '/model.task', delegate: targetDelegate},
+    baseOptions: {modelAssetPath: MODEL_PATH, delegate: targetDelegate},
     runningMode: 'VIDEO',
     numHands: 1,
     minHandDetectionConfidence: 0.4,
-    minHandPresenceConfidence: 0.4,
-    minTrackingConfidence: 0.4,
+    minHandPresenceConfidence: 0.3,
+    minTrackingConfidence: 0.3,
   });
   // Warm up shaders / WASM pipeline and confirm the delegate works before live frames arrive.
   if (typeof OffscreenCanvas !== 'undefined') {
@@ -54,7 +57,7 @@ async function ensureReady() {
   if (detector) return;
   if (!initPromise) {
     initPromise = (async () => {
-      const files = await FilesetResolver.forVisionTasks('/vendor/wasm');
+      const files = await FilesetResolver.forVisionTasks(WASM_BASE);
       if (hasHardwareWebGL()) {
         try {
           detector = await createDetector(files, 'GPU');
